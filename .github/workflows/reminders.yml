@@ -1,8 +1,11 @@
 name: Send Reminders
 on:
   schedule:
-    - cron: "0 0 * * *"
+    # 00:17 UTC = 5:47 AM IST. Off the top of the hour, where GitHub queues jobs longest.
+    - cron: "17 0 * * *"
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   remind:
     runs-on: ubuntu-latest
@@ -18,3 +21,17 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
           GREEN_API_ID: ${{ secrets.GREEN_API_ID }}
           GREEN_API_TOKEN: ${{ secrets.GREEN_API_TOKEN }}
+      # GitHub disables scheduled workflows in public repos after 60 days without a commit.
+      # If the last commit is older than 30 days, push an empty one to keep this alive.
+      - name: Keepalive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ($(date +%s) - last) / 86400 ))
+          echo "Last commit was $age_days days ago"
+          if [ "$age_days" -ge 30 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive for scheduled reminders"
+            git push
+          fi
